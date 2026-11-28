@@ -317,9 +317,9 @@ static int configure_filter_graph(struct rptadv_ffmpeg_bridge_graph *graph,
 		for (unsigned int index = 0; index < graph->filter_graph->nb_filters; ++index) {
 			const AVFilterContext *filter = graph->filter_graph->filters[index];
 
-			/* Automatic same-rate sample-format adapters need no peak guard. */
+			/* Configured aresample has one input and one output.
+			 * Same-rate sample-format adapters need no peak guard. */
 			if (strcmp(filter->filter->name, "aresample") == 0 &&
-			    filter->nb_inputs == 1 && filter->nb_outputs == 1 &&
 			    filter->inputs[0]->sample_rate != filter->outputs[0]->sample_rate) {
 				graph->resampled_output_gain = 1.0F;
 				graph->resampled_output_release =
