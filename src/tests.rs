@@ -322,6 +322,50 @@ fn block_processing_preserves_delayed_samples_and_rejects_bad_arguments() {
 }
 
 #[test]
+fn rate_conversion_bounds_exported_pcm_without_clipping_unresampled_float() {
+    let clean = TestGraph::new(c"volume=2:precision=float");
+    let mut output = [0.0_f32; 256];
+    assert_eq!(
+        super::process_block(clean.0, [0.75; 8].as_ptr(), 8, output.as_mut_ptr()),
+        super::OK
+    );
+    assert_eq!(output[..8], [1.5; 8]);
+
+    for exact_block in [false, true] {
+        let graph = TestGraph::new(c"volume=2:precision=float,aresample=96000,aresample=48000");
+        let input = [0.75_f32; 8];
+        let mut peak = 0.0_f32;
+        for _ in 0..64 {
+            let mut produced = 8;
+            let result = if exact_block {
+                super::process_block(graph.0, input.as_ptr(), 8, output.as_mut_ptr())
+            } else {
+                let mut used = 0;
+                let result = super::process(
+                    graph.0,
+                    input.as_ptr(),
+                    8,
+                    output.as_mut_ptr(),
+                    output.len() as u32,
+                    &mut used,
+                    &mut produced,
+                );
+                assert_eq!(used, 8);
+                result
+            };
+            assert_eq!(result, super::OK);
+            for sample in &output[..produced as usize] {
+                peak = peak.max(sample.abs());
+            }
+        }
+        assert!(
+            (0.7..=1.0).contains(&peak),
+            "exported samples must stay in range after real rate conversion: {peak}"
+        );
+    }
+}
+
+#[test]
 fn explicit_non_f32_graph_output_is_normalized_at_the_adapter_boundary() {
     let graph = TestGraph::new(c"aformat=sample_fmts=s16");
     let input = [0.5_f32; 8];
