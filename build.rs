@@ -65,6 +65,7 @@ fn main() {
     println!("cargo:rustc-link-lib=dylib=avfilter");
     println!("cargo:rustc-link-lib=dylib=avutil");
     println!("cargo:rustc-link-lib=dylib=swresample");
+    println!("cargo:rustc-link-lib=dylib=m");
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=src/ffmpeg_bridge.c");
     println!("cargo:rerun-if-changed=src/ffmpeg_bridge.h");

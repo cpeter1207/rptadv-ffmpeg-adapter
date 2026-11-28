@@ -117,7 +117,7 @@ coverage:
 		$(CARGO_LLVM_COV) --all-targets --locked --branch --json --output-path $(COVERAGE_JSON)
 	$(CC) -std=c11 -Wall -Wextra -Werror --coverage \
 		$$(pkg-config --cflags libavfilter libavutil libswresample) tests/bridge_faults.c \
-		$$(pkg-config --libs libavfilter libavutil libswresample) -o $(COVERAGE_DIR)/bridge-faults
+		$$(pkg-config --libs libavfilter libavutil libswresample) -lm -o $(COVERAGE_DIR)/bridge-faults
 	./$(COVERAGE_DIR)/bridge-faults
 	gcovr --root . --filter 'src/ffmpeg_bridge.c' --json-summary $(COVERAGE_DIR)/c-summary.json \
 		--fail-under-line 100 --fail-under-branch 100 $(COVERAGE_TARGET_DIR) $(COVERAGE_DIR)
@@ -137,7 +137,7 @@ $(C_SMOKE_BINARY): $(C_SMOKE_SOURCE) $(HEADER) $(LIBRARY_LINK) | build
 $(C_FAULT_BINARY): $(C_FAULT_SOURCE) $(C_BRIDGE_SOURCES) | build
 	$(CC) -std=c11 -Wall -Wextra -Werror \
 		$$(pkg-config --cflags libavfilter libavutil libswresample) $< \
-		$$(pkg-config --libs libavfilter libavutil libswresample) -o $@
+		$$(pkg-config --libs libavfilter libavutil libswresample) -lm -o $@
 
 install: all $(PC_FILE)
 	install -d $(DESTDIR)$(LIBDIR) \
