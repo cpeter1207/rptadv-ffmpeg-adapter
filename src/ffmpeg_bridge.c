@@ -9,6 +9,7 @@
 #include "ffmpeg_bridge.h"
 
 #include <limits.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -100,6 +101,10 @@ struct rptadv_ffmpeg_bridge_graph {
 	int last_block_valid;
 	/** @brief Cached separately audited backend model, never graph qualification. */
 	uint32_t model_flags;
+	/** @brief Last gain of the output guard for actual graph sample-rate changes. */
+	float resampled_output_gain;
+	/** @brief Per-output-sample recovery step, or zero for graphs without rate conversion. */
+	float resampled_output_release;
 };
 
 /**
@@ -308,6 +313,21 @@ static int configure_filter_graph(struct rptadv_ffmpeg_bridge_graph *graph,
 		goto done;
 	}
 	result = avfilter_graph_config(graph->filter_graph, NULL);
+	if (result >= 0) {
+		for (unsigned int index = 0; index < graph->filter_graph->nb_filters; ++index) {
+			const AVFilterContext *filter = graph->filter_graph->filters[index];
+
+			/* Configured aresample has one input and one output.
+			 * Same-rate sample-format adapters need no peak guard. */
+			if (strcmp(filter->filter->name, "aresample") == 0 &&
+			    filter->inputs[0]->sample_rate != filter->outputs[0]->sample_rate) {
+				graph->resampled_output_gain = 1.0F;
+				graph->resampled_output_release =
+					10.0F / (float)av_buffersink_get_sample_rate(graph->sink);
+				break;
+			}
+		}
+	}
 
 done:
 	avfilter_inout_free(&inputs);
@@ -496,6 +516,40 @@ static int read_block_output(struct rptadv_ffmpeg_bridge_graph *graph, float *ou
 	return 0;
 }
 
+/**
+ * @brief Keep delivered resampled PCM in range without changing sample count or delay.
+ * @param graph Current graph and its persistent peak-guard gain.
+ * @param output Completed mono F32 samples, including any bridge padding.
+ * @param frames Number of readable and writable output samples.
+ * @return Zero on success, or a graph error for nonfinite resampled PCM.
+ */
+static int guard_resampled_output(struct rptadv_ffmpeg_bridge_graph *graph,
+				  float *output, uint32_t frames)
+{
+	float peak = 0.0F;
+	float ceiling = 1.0F;
+	float gain;
+
+	if (graph->resampled_output_release == 0.0F || frames == 0)
+		return 0;
+	for (uint32_t index = 0; index < frames; ++index) {
+		if (!isfinite(output[index]))
+			return AVERROR(EINVAL);
+		peak = fmaxf(peak, fabsf(output[index]));
+	}
+	if (peak > 1.0F)
+		ceiling = 0.9F / peak;
+	gain = fminf(graph->resampled_output_gain, ceiling);
+	if (gain < 1.0F) {
+		for (uint32_t index = 0; index < frames; ++index) {
+			output[index] *= gain;
+			gain = fminf(gain + graph->resampled_output_release, ceiling);
+		}
+	}
+	graph->resampled_output_gain = gain;
+	return 0;
+}
+
 int rptadv_ffmpeg_bridge_process(struct rptadv_ffmpeg_bridge_graph *graph,
 				 const float *input, uint32_t input_frames,
 				 float *output, uint32_t output_capacity,
@@ -530,7 +584,8 @@ int rptadv_ffmpeg_bridge_process(struct rptadv_ffmpeg_bridge_graph *graph,
 		}
 		*out_input_used = input_frames;
 	}
-	if (drain_output(graph, output, output_capacity, out_output_generated) < 0) {
+	if (drain_output(graph, output, output_capacity, out_output_generated) < 0 ||
+	    guard_resampled_output(graph, output, *out_output_generated) < 0) {
 		*out_input_used = 0;
 		*out_output_generated = 0;
 		return RPTADV_FFMPEG_BRIDGE_FFMPEG_ERROR;
@@ -573,7 +628,7 @@ int rptadv_ffmpeg_bridge_process_block(struct rptadv_ffmpeg_bridge_graph *graph,
 		return RPTADV_FFMPEG_BRIDGE_FFMPEG_ERROR;
 	}
 	result = read_block_output(graph, output, frame_count);
-	if (result < 0) {
+	if (result < 0 || guard_resampled_output(graph, output, frame_count) < 0) {
 		graph->accounting_valid = 0;
 		return RPTADV_FFMPEG_BRIDGE_FFMPEG_ERROR;
 	}

@@ -6,6 +6,7 @@
  * delegate to the actual dynamically linked FFmpeg implementation.
  */
 #include <errno.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -77,6 +78,8 @@ static int scripted_sink(AVFilterContext *sink, AVFrame *frame)
         frame->nb_samples = -1;
     if (sink_mode == 6)
         frame->nb_samples = 65;
+    if (sink_mode == 9)
+        ((float *)frame->data[0])[0] = NAN;
     return 0;
 }
 
@@ -241,6 +244,34 @@ static void block_failures(void)
     rptadv_ffmpeg_bridge_destroy(graph);
 }
 
+static void nonfinite_resample_output_fails_both_contracts(void)
+{
+    const float input[8] = { 0 };
+    float output[8];
+    struct rptadv_ffmpeg_bridge_graph *graph = NULL;
+    uint32_t used = 0, generated = 0;
+
+    select_fault(NONE, 0);
+    sink_mode = 0;
+    CHECK(rptadv_ffmpeg_bridge_create(48000, 8, "aresample=16000,aresample=48000", &graph) == 0);
+    sink_mode = 9;
+    sink_emitted = 0;
+    CHECK(rptadv_ffmpeg_bridge_process(graph, input, 8, output, 8, &used, &generated) ==
+          RPTADV_FFMPEG_BRIDGE_FFMPEG_ERROR);
+    CHECK(used == 0 && generated == 0);
+    rptadv_ffmpeg_bridge_destroy(graph);
+
+    graph = NULL;
+    sink_mode = 0;
+    CHECK(rptadv_ffmpeg_bridge_create(48000, 8, "aresample=16000,aresample=48000", &graph) == 0);
+    sink_mode = 9;
+    sink_emitted = 0;
+    CHECK(rptadv_ffmpeg_bridge_process_block(graph, input, 8, output) ==
+          RPTADV_FFMPEG_BRIDGE_FFMPEG_ERROR);
+    CHECK(!graph->accounting_valid && !graph->last_block_valid);
+    rptadv_ffmpeg_bridge_destroy(graph);
+}
+
 static void buffering_failures(void)
 {
     struct rptadv_ffmpeg_bridge_buffering_state state = {0};
@@ -290,6 +321,7 @@ int main(void)
     creation_failures();
     streaming_failures();
     block_failures();
+    nonfinite_resample_output_fails_both_contracts();
     buffering_failures();
     return 0;
 }
