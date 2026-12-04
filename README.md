@@ -67,3 +67,5 @@ source checks. `make platform-verify` verifies builds, tests, staged installs,
 Debian packages, and source archives. The pull-request gate additionally
 requires 100% production Rust and C line and branch coverage on Debian 13
 amd64 before this adapter can be released.
+
+This project is licensed under GPL-2.0-or-later. See [COPYING](COPYING).
