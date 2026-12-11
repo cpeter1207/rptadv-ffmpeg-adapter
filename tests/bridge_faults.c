@@ -286,7 +286,9 @@ static void buffering_failures(void)
     CHECK(audited_buffering_model(AV_VERSION_INT(10, 5, 100), AV_VERSION_INT(5, 3, 100), "7.1.5-0+deb13u1") == 4);
     CHECK(audited_buffering_model(AV_VERSION_INT(10, 6, 100), AV_VERSION_INT(5, 3, 100), "7.1.5") == 0);
     CHECK(audited_buffering_model(AV_VERSION_INT(10, 5, 100), AV_VERSION_INT(5, 4, 100), "7.1.5") == 0);
-    const char *unsupported[] = {NULL, "", "7.1.", "7.1.0", "7.1.6", "7.1.10", "7.1.5x"};
+    CHECK(audited_buffering_model(AV_VERSION_INT(10, 5, 100), AV_VERSION_INT(5, 3, 100),
+                                  "7.1.6-0+deb13u1") == 4);
+    const char *unsupported[] = {NULL, "", "7.1.", "7.1.0", "7.1.7", "7.1.10", "7.1.6x"};
     for (size_t index = 0; index < sizeof(unsupported) / sizeof(*unsupported); ++index)
         CHECK(audited_buffering_model(AV_VERSION_INT(10, 5, 100), AV_VERSION_INT(5, 3, 100), unsupported[index]) == 0);
     graph->model_flags = 0;
