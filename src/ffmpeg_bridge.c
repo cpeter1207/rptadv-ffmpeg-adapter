@@ -111,7 +111,7 @@ struct rptadv_ffmpeg_bridge_graph {
  * @brief Identify the audited FFmpeg 7.1 filter/phase implementation family.
  * @param filter_version Actual linked libavfilter version.
  * @param resample_version Actual linked libswresample version.
- * @param version Linked FFmpeg release string; only the audited 7.1.1–7.1.5 range.
+ * @param version Linked FFmpeg release string; only the audited 7.1.1–7.1.6 range.
  * @return Model-v1 bit, or zero without rejecting ordinary graph processing.
  */
 static uint32_t audited_buffering_model(unsigned int filter_version,
@@ -119,7 +119,7 @@ static uint32_t audited_buffering_model(unsigned int filter_version,
 				       const char *version)
 {
 	if (version == NULL || strncmp(version, "7.1.", 4) != 0 ||
-	    version[4] < '1' || version[4] > '5' ||
+	    version[4] < '1' || version[4] > '6' ||
 	    (version[5] != '\0' && version[5] != '-'))
 		return 0;
 	return (filter_version == AV_VERSION_INT(10, 4, 100) ||

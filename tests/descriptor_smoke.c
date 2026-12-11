@@ -140,6 +140,51 @@ static void test_process_block_fifo(const struct rptadv_ffmpeg_adapter_descripto
 	descriptor->destroy(graph);
 }
 
+/**
+ * @brief Audit partial-packet assembly and non-EOF draining in the real filter.
+ *
+ * Enabling tail padding must not turn a zero-input drain into an implicit EOF
+ * or emit zeros into the middle of a finite sample-preserving graph.
+ */
+static void test_partial_frames_and_drain(
+	const struct rptadv_ffmpeg_adapter_descriptor *descriptor)
+{
+	const char *filters[] = { "asetnsamples=n=16:p=0", "asetnsamples=n=16:p=1" };
+	const float input[16] = { 0.125F, -0.25F, 0.375F, -0.5F, 0.625F, -0.75F, 0.875F, -1.0F,
+				 0.125F, 0.25F, -0.375F, 0.5F, -0.625F, 0.75F, -0.875F, 1.0F };
+	const uint32_t chunks[] = { 3, 0, 5, 0, 8, 0 };
+
+	for (unsigned int i = 0; i < sizeof(filters) / sizeof(*filters); ++i) {
+		const struct rptadv_ffmpeg_graph_config config = {
+			.struct_size = sizeof(config),
+			.abi_version = RPTADV_FFMPEG_ADAPTER_ABI_VERSION,
+			.sample_rate_hz = 48000,
+			.maximum_frame_count = 8,
+			.filter_description = filters[i],
+		};
+		struct rptadv_ffmpeg_graph *graph = NULL;
+		uint32_t offset = 0;
+		assert(descriptor->create(&config, &graph) == RPTADV_FFMPEG_ADAPTER_OK);
+		for (unsigned int j = 0; j < sizeof(chunks) / sizeof(*chunks); ++j) {
+			const uint32_t count = chunks[j];
+			float output[16];
+			uint32_t used = 0, generated = 0;
+			assert(descriptor->process(graph, count ? input + offset : NULL,
+						   count, output, 16, &used, &generated) ==
+			       RPTADV_FFMPEG_ADAPTER_OK);
+			assert(used == count);
+			offset += count;
+			if (j == 4) {
+				assert(generated == 16);
+				assert(memcmp(input, output, sizeof(input)) == 0);
+			} else {
+				assert(generated == 0);
+			}
+		}
+		descriptor->destroy(graph);
+	}
+}
+
 /** @brief Verify stateful filters retain the adapter's packed-F32 contract. */
 static void test_process_block_stateful_filter(
 	const struct rptadv_ffmpeg_adapter_descriptor *descriptor)
@@ -242,6 +287,7 @@ int main(void)
 	       RPTADV_FFMPEG_ADAPTER_INVALID_ARGUMENT);
 	descriptor->destroy(block_graph);
 	test_process_block_fifo(descriptor);
+	test_partial_frames_and_drain(descriptor);
 	test_process_block_stateful_filter(descriptor);
 	test_process_block_normalizes_filter_output(descriptor);
 	test_buffering_capability(descriptor);

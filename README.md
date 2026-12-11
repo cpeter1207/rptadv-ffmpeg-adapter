@@ -26,7 +26,7 @@ counters, actual output-FIFO occupancy, and bridge-generated prefix/suffix zero
 counts. It does not consume PCM, allocate, infer source time, or qualify arbitrary
 graphs. Delivered frames exclude bridge padding. Faults and counter overflow
 invalidate accounting until quiescent replacement. The independent model-v1 flag
-identifies audited FFmpeg 7.1.1–7.1.5 releases; unsupported backends keep
+identifies audited FFmpeg 7.1.1–7.1.6 releases; unsupported backends keep
 ordinary processing available. An SDK-owned audited sample-preserving recipe
 must separately bound filter lookahead and conversion history before interpreting
 counts as programme delay. Custom graph counters alone cannot establish that
@@ -54,6 +54,17 @@ resampler/filter/phase implementation used by the separate SDK recipe proof:
 | [af_aresample.c](https://github.com/FFmpeg/FFmpeg/blob/n7.1.5/libavfilter/af_aresample.c) | `3bf7787762f4a816938d9f32737458d245206d03f8ec8a8f043b00d06246ab77` |
 | [resample.c](https://github.com/FFmpeg/FFmpeg/blob/n7.1.5/libswresample/resample.c) | `58a342e68ad69945ff8d496b4d11a7471063d198ea287f09bb03fb0f368c61ec` |
 | [options.c](https://github.com/FFmpeg/FFmpeg/blob/n7.1.5/libswresample/options.c) | `82b3a882ff3b812517153ab3a1b9e991fcd4903043baad1f038493d958de6c7f` |
+
+In n7.1.6, the resampler filter, core phase implementation and options above
+retain their hashes. [The limiter](https://github.com/FFmpeg/FFmpeg/blob/n7.1.6/libavfilter/af_alimiter.c)
+is SHA-256 `d753f1ca836134213d2a816513242af25efcf5b22f15ef84562283a7a5a39756`.
+This update makes attack a preparation-only option and moves its
+milliseconds-to-seconds conversion to input configuration; for a fixed recipe
+the same sample-count expression defines the limiter ring. Release and automatic
+release coefficients are evaluated at frame time instead of initialization.
+Native checks exercise exact padding/FIFO counters and non-EOF drains with
+irregular fragments for both `asetnsamples` padding modes. The downstream
+recipe must still validate its own lookahead/phase bound.
 
 Counter validity and model support do not certify a caller's recipe. An arbitrary
 delay/FFT/duration-changing graph may keep old programme despite current counters
